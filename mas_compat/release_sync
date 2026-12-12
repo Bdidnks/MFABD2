@@ -273,13 +273,14 @@ def main():
             key, _ = version_info(release["tag_name"])
         except ValueError:
             continue
-        supported.append((key, release))
+        if release["prerelease"] and not key[3]:
+            supported.append((key, release))
     selected = {stable["tag_name"]: stable}
     if supported:
         newest = max(supported, key=lambda pair: pair[0])[1]
         selected[newest["tag_name"]] = newest
     with tempfile.TemporaryDirectory(prefix="mfabd2-mas-") as temporary:
-        for release in sorted(selected.values(), key=lambda r: version_info(r["tag_name"])[0]):
+        for release in selected.values():
             sync_release(release, Path(temporary))
 
 

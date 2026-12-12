@@ -23,15 +23,20 @@ def adapt_interface(doc):
         raise ValueError("Account switch layout changed; review compatibility patch")
     if field.get("type") != "input" or not any(i.get("name") == INPUT_FIELD for i in field.get("inputs", [])):
         raise ValueError("Account input layout changed; review compatibility patch")
-    if SWITCH in doc.get("global_option", []):
-        raise ValueError("Upstream now declares account settings globally; review/remove our patch")
-    if field.get("pipeline_override") or any(c.get("pipeline_override") for c in cases):
-        raise ValueError("Upstream account injection changed; review/remove our patch")
-    doc.setdefault("global_option", []).append(SWITCH)
-    field["pipeline_override"] = {INJECT: {"attach": {"account_id": "{" + INPUT_FIELD + "}"}}}
-    for case in cases:
-        if case["name"] == "No":
-            case["pipeline_override"] = {INJECT: {"attach": {"account_id": "0"}}}
+    by_name = {case["name"]: case for case in cases}
+    if len(cases) != 2 or INPUT_OPTION not in by_name["Yes"].get("option", []):
+        raise ValueError("Account input binding changed")
+    expected_input = {INJECT: {"attach": {"account_id": "{" + INPUT_FIELD + "}"}}}
+    expected_off = {INJECT: {"attach": {"account_id": "0"}}}
+    # Older releases omit both overrides. New builds supply these exact mappings.
+    existing = (field.get("pipeline_override") or {}, by_name["No"].get("pipeline_override") or {})
+    if by_name["Yes"].get("pipeline_override") or existing not in (({}, {}), (expected_input, expected_off)):
+        raise ValueError("Upstream account injection changed; review compatibility patch")
+    globals_ = doc.setdefault("global_option", [])
+    if SWITCH not in globals_:
+        globals_.append(SWITCH)
+    field["pipeline_override"] = expected_input
+    by_name["No"]["pipeline_override"] = expected_off
     for task in doc.get("task", []):
         entry = task.get("entry")
         if not isinstance(entry, str) or not entry or entry.startswith(PREFIX):
